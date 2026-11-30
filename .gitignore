@@ -8,3 +8,29 @@ data/pages/
 data/index_version.txt
 data/scrape_report.json
 .pytest_cache/
+
+# API secrets
+.env
+
+# Python environment
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Vector database
+chroma_db/
+
+# Generated data
+data/raw/
+data/processed/
+data/cache/
+
+# Testing cache
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
