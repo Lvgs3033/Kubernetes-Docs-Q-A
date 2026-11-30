@@ -17,53 +17,17 @@ urls.txt ─► scraper ─► parser ─► chunker ─► embeddings ─► Ch
 Requires Python 3.10+ and internet access (docs site, first-run model download ~130 MB, LLM API).
 
 ```bash
-git clone <your-repo-url> && cd appmixo-docs-qa
+git clone https://github.com/Lvgs3033/Kubernetes-Docs-Q-A && cd appmixo-docs-qa
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
 cp .env.example .env                 # Windows: copy .env.example .env
-# edit .env and set LLM_API_KEY (free Gemini key: https://aistudio.google.com/apikey)
+# edit .env and set LLM_API_KEY 
 
 python -m app.cli run                # scrape + index  (≈ 20 s: 1 s politeness delay per request)
 uvicorn app.api:app --reload         # start the API on http://127.0.0.1:8000  (docs: /docs)
 ```
-
-Ask a question:
-
-```bash
-curl -s localhost:8000/ask -H 'content-type: application/json' \
-  -d '{"question": "What is a headless Service?"}' | python -m json.tool
-
-# out-of-scope -> refused
-curl -s localhost:8000/ask -H 'content-type: application/json' \
-  -d '{"question": "What is the capital of France?"}' | python -m json.tool
-```
-
-Example response shape:
-
-```json
-{
-  "question": "...",
-  "answer": "...markdown answer grounded in the docs...",
-  "refused": false,
-  "refusal_reason": null,
-  "sources": [{"title": "Service", "url": ".../service/", "section": "Service > Headless Services",
-               "link": ".../service/#headless-services"}]
-}
-```
-A refusal returns `"refused": true`, `"refusal_reason": "no_relevant_content" | "not_covered_by_docs"`, `"sources": []`.
-
-### Commands
-
-| Command | What it does |
-|---|---|
-| `python -m app.cli scrape [--force]` | fetch + parse pages (cached pages are not refetched unless `--force`) |
-| `python -m app.cli index [--no-prune]` | chunk, embed, store. Safe to re-run |
-| `python -m app.cli run` | scrape + index |
-| `python -m app.cli stats` | chunks per page in the DB |
-| `python scripts/evaluate.py` | quality report (see §4) |
-| `pytest` | unit + API tests (no network / API key needed) |
 
 ### Error responses
 
@@ -76,7 +40,7 @@ All errors share `{"error": {"code", "message", "details?"}}`:
 | ChromaDB failure | 503 | `vector_store_unavailable` |
 | embedding model can't load | 503 | `embedding_model_unavailable` |
 | `LLM_API_KEY` missing | 503 | `llm_not_configured` |
-| LLM auth / rate-limit (free Gemini tier is rate-limited) / timeout / network / invalid output | 502 | `llm_error` |
+| LLM auth / rate-limit  / timeout / network / invalid output | 502 | `llm_error` |
 | anything else | 500 | `internal_error` |
 
 ## 2. Design choices
@@ -90,7 +54,7 @@ All errors share `{"error": {"code", "message", "details?"}}`:
   ≥1 s between requests, descriptive User-Agent, and raw HTML is cached in `data/raw/` so nothing is refetched.
 - Parsing uses BeautifulSoup. It selects the main content container, drops nav/sidebar/banner/footer/feedback/
   "edit this page"/heading-anchor widgets, and converts the rest into typed blocks: headings, paragraphs,
-  nested lists, markdown tables, `> **Note:**` callouts and code. Code is read with `get_text()` on the `<pre>`
+  nested lists, markdown tables,  callouts and code. Code is read with `get_text()` on the `<pre>`
   with **no whitespace normalisation**, so indentation and blank lines are preserved exactly (tested).
 
 **Chunking** (`app/chunking.py`)
@@ -115,13 +79,6 @@ metadata filters used for per-page replacement. Qdrant/Pinecone would be the cho
 **Retrieval: hybrid dense + BM25 with Reciprocal Rank Fusion.** Kubernetes docs are full of exact identifiers
 (`maxSurge`, `ClusterIP`, `startupProbe`) where lexical matching beats embeddings; dense handles paraphrases.
 
-**LLM: Google Gemini Flash (default `gemini-3.6-flash`) via Gemini's OpenAI-compatible endpoint** – fast, cheap,
-free tier available through Google AI Studio, large context, and good at strict JSON output. The `openai` client is
-used against `https://generativelanguage.googleapis.com/v1beta/openai/`, so the model is just an env var (`LLM_MODEL`)
-and can be swapped without code changes. `temperature=0`. *Note:* `gemini-2.0-flash` was announced for shutdown
-(June 1, 2026) and is no longer served; `gemini-3.6-flash` is Google's listed replacement. Check
-https://ai.google.dev/gemini-api/docs/deprecations if a model name is rejected.
-
 **Refusal: two layers.**
 1. *Similarity gate* – if the best dense cosine similarity is below `MIN_SIMILARITY` (default 0.50) we refuse
    without calling the LLM (cheap, and clearly unrelated questions never reach the model).
@@ -142,7 +99,7 @@ data/       created at runtime: raw HTML cache, parsed pages, Chroma DB, scrape 
 ## 4. Evaluation
 
 ```bash
-python scripts/evaluate.py                          # full pipeline (needs Gemini key; waits 4.5 s between calls for free-tier limits)
+python scripts/evaluate.py                          # full pipeline 
 python scripts/evaluate.py --retrieval-only --sweep # retrieval + gate only, plus threshold table
 python scripts/evaluate.py --questions path/to/provided_questions.json   # use the official labeled set
 ```
@@ -189,8 +146,3 @@ with the provided labeled questions.
 - Anchor fragments and a missing trailing slash made one page look like three URLs → canonical URL normalisation.
 - Callouts like `<div class="alert alert-info"><strong>Note:</strong>…` initially became `**Info:** **Note:** …` → label now taken from the content first, CSS class only as fallback.
 - If `robots.txt` can't be fetched the scraper reported "disallowed by robots.txt", which was misleading → blocked results now carry the real reason.
-
-## 8. AI tools used
-
-Claude (Anthropic) was used to help design and write the code, tests and this README. I reviewed, ran and
-understood all of it. *(Edit this section so it accurately describes your own use.)*
