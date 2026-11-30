@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/raw/
+data/chroma/
+data/pages/
+data/index_version.txt
+data/scrape_report.json
+.pytest_cache/
